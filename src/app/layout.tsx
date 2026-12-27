@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-
+import { ServiceWorkerRegister } from './ServiceWorkerRegister';
 export const metadata: Metadata = {
     title: "BlueRoom · Salón ITIC",
     description: "Agenda, avisos, recursos y chat del salón 4° ITIC.",
@@ -32,7 +32,9 @@ export default function RootLayout({
 }>) {
     return (
         <html lang="es">
-        <body>{children}</body>
+        <body>{children}
+        <ServiceWorkerRegister />
+        </body>
         </html>
     );
 }
