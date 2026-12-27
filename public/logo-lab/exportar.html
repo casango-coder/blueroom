@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Exportar icono BlueRoom</title>
+<style>
+    body { background:#060d1c; color:#f4f9ff; font-family: sans-serif; padding: 24px; }
+    img { width: 220px; border: 1px solid #294b82; border-radius: 20px; background:#0b1832; margin-top: 12px; }
+    button { padding: 10px 14px; margin: 8px 6px 0 0; border-radius: 10px; border: 0; background:#58a9ff; color:#060d1c; font-weight:700; cursor:pointer; }
+</style>
+<h2>Exportar icono BlueRoom · Opción A</h2>
+<input type="file" id="file" accept=".svg">
+<br><img id="preview" alt="preview">
+<br>
+<button data-s="512">Descargar 512×512</button>
+<button data-s="192">Descargar 192×192</button>
+<button data-s="180">Descargar 180×180</button>
+
+<script>
+    let svgText = '';
+    const img = document.getElementById('preview');
+    document.getElementById('file').onchange = async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        svgText = await f.text();
+        const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+        img.src = URL.createObjectURL(blob);
+    };
+
+    document.querySelectorAll('button[data-s]').forEach(btn => {
+        btn.onclick = () => {
+            const size = Number(btn.dataset.s);
+            const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const image = new Image();
+            image.onload = () => {
+                const c = document.createElement('canvas');
+                c.width = size; c.height = size;
+                const ctx = c.getContext('2d');
+                ctx.clearRect(0, 0, size, size);
+                ctx.drawImage(image, 0, 0, size, size);
+                c.toBlob((png) => {
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(png);
+                    a.download = `icon-${size}.png`;
+                    a.click();
+                }, 'image/png');
+            };
+            image.src = url;
+        };
+    });
+</script>

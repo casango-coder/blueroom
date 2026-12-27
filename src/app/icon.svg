@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+    <!-- Fondo app -->
+    <rect x="16" y="16" width="480" height="480" rx="116" fill="#0b1832" stroke="#294b82" stroke-width="16"/>
+    <!-- Tarjeta interior -->
+    <rect x="78" y="78" width="356" height="356" rx="74" fill="#102346" stroke="#58a9ff" stroke-width="16"/>
+
+    <!-- Sombra doodle del ojo -->
+    <path d="M132 262 C 184 166, 328 166, 380 262 C 328 358, 184 358, 132 262 Z"
+          fill="#020712" opacity="0.7"/>
+
+    <!-- Contorno del ojo -->
+    <path d="M120 256 C 176 154, 336 154, 392 256 C 336 358, 176 358, 120 256 Z"
+          fill="#060d1c" stroke="#f4f9ff" stroke-width="22" stroke-linejoin="round"/>
+
+    <!-- Iris -->
+    <circle cx="256" cy="256" r="64" fill="#58a9ff" stroke="#f4f9ff" stroke-width="10"/>
+
+    <!-- Pupila cursor ▮ -->
+    <rect x="242" y="212" width="28" height="88" rx="9" fill="#060d1c"/>
+
+    <!-- Brillo -->
+    <circle cx="278" cy="224" r="11" fill="#f4f9ff"/>
+</svg>
