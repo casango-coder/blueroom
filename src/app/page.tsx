@@ -42,8 +42,10 @@ export default function Home() {
   const [newTaskDays, setNewTaskDays] = useState(20);
   const [newThreadTitle, setNewThreadTitle] = useState('');
 
-  const d = new Date();
-  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const getToday = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -63,8 +65,13 @@ export default function Home() {
     if (session) {
       loadSpaces();
       loadInvites();
+    } else {
+      supabase.removeAllChannels();
+      setSpaces([]); setActiveSpaceId(null); setTasks([]); setChecks([]);
+      setThreads([]); setActiveThread(null); setMessages([]);
+      setPendingInvites([]); setActiveTab('tareas');
     }
-  }, [session]);
+  }, [session?.user.id]);
 
   const loadSpaces = async () => {
     const { data } = await supabase.from('spaces').select('*');
@@ -115,57 +122,28 @@ export default function Home() {
     if (!inviteEmail.trim() || !activeSpaceId) return;
     setLoading(true);
 
-    // 1. Buscar el ID del usuario por su correo (sin importar mayúsculas)
-    const { data: profiles, error } = await supabase
-        .from('profiles')
-        .select('id')
-        .ilike('email', inviteEmail.trim()); // ilike ignora mayúsculas/minúsculas
-
-    if (error || !profiles || profiles.length === 0) {
-      alert("Ese correo no está registrado en BlueRoom. La persona debe crear su cuenta primero.");
-      setLoading(false);
-      return;
-    }
-
-    const profile = profiles[0];
-
-    if (profile.id === session.user.id) {
-      alert("No puedes invitarte a ti mismo.");
-      setLoading(false);
-      return;
-    }
-
-    // 2. Verificar si ya es miembro o ya tiene invitación
-    const { data: existing } = await supabase
-        .from('space_members')
-        .select('status')
-        .eq('space_id', activeSpaceId)
-        .eq('user_id', profile.id)
-        .maybeSingle();
-
-    if (existing) {
-      if (existing.status === 'active') alert("Esta persona ya está en el espacio.");
-      else if (existing.status === 'invited') alert("Ya le enviaste una invitación a esta persona.");
-      setLoading(false);
-      return;
-    }
-
-    // 3. Insertar la invitación
-    const { error: insertError } = await supabase.from('space_members').insert({
-      space_id: activeSpaceId,
-      user_id: profile.id,
-      status: 'invited'
-    });
-
-    if (insertError) {
-      alert("Error al invitar: " + insertError.message);
-    } else {
-      alert("Invitación enviada correctamente.");
-      setInviteEmail('');
-      setIsInviteModalOpen(false);
-    }
+    const { data, error } = await supabase.rpc('invite_member', { p_space: activeSpaceId, p_email: inviteEmail.trim() });
     setLoading(false);
+    if (error) { alert("Error al invitar: " + error.message); return; }
+
+    const messages: Record<string, string> = {
+      ok: "Invitación enviada correctamente.",
+      not_found: "Ese correo no está registrado en BlueRoom. La persona debe crear su cuenta primero.",
+      self: "No puedes invitarte a ti mismo.",
+      active: "Esta persona ya está en el espacio.",
+      invited: "Ya le enviaste una invitación a esta persona.",
+      forbidden: "No tienes permiso para invitar a este espacio.",
+    };
+    alert(messages[data as string] ?? "Respuesta inesperada: " + data);
+    if (data === 'ok') { setInviteEmail(''); setIsInviteModalOpen(false); }
   };
+
+  const acceptInvite = async (spaceId: string) => {
+    const { data, error } = await supabase.rpc('accept_invite', { p_space: spaceId });
+    if (error || !data) { alert("No se pudo aceptar: " + (error?.message ?? "la invitación ya no existe")); return; }
+    await Promise.all([loadSpaces(), loadInvites()]);
+  };
+
   // ---- LÓGICA DE TAREAS ----
   const toggleSimpleTask = async (taskId: string, currentStatus: string) => {
     const newStatus = currentStatus === 'done' ? 'open' : 'done';
@@ -174,6 +152,7 @@ export default function Home() {
   };
 
   const toggleHabitCheck = async (taskId: string) => {
+    const today = getToday();
     const existingCheck = checks.find(c => c.task_id === taskId && c.check_date === today);
     if (existingCheck) {
       setChecks(prev => prev.filter(c => c.id !== existingCheck.id));
@@ -181,7 +160,7 @@ export default function Home() {
     } else {
       const newCheck = { id: crypto.randomUUID(), task_id: taskId, user_id: session.user.id, check_date: today };
       setChecks(prev => [...prev, newCheck]);
-      await supabase.from('task_checks').upsert({ task_id: taskId, user_id: session.user.id, check_date: today }, { onConflict: 'task_id, user_id, check_date' });
+      await supabase.from('task_checks').upsert(newCheck, { onConflict: 'task_id,user_id,check_date' });
     }
   };
 
@@ -205,7 +184,8 @@ export default function Home() {
   // ---- LÓGICA DE HILOS ----
   const handleCreateThread = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newThreadTitle.trim() || !activeSpaceId) return;
+    if (!newThreadTitle.trim()) return;
+    if (!activeSpaceId) { alert("Tu cuenta no tiene ningún espacio activo."); return; }
     setLoading(true);
 
     const { error } = await supabase.from('threads').insert({
@@ -221,6 +201,7 @@ export default function Home() {
   };
 
   const openThread = async (thread: any) => {
+    await supabase.removeAllChannels();
     setActiveThread(thread);
     const { data } = await supabase.from('messages').select('*').eq('thread_id', thread.id).order('created_at', { ascending: true });
     setMessages(data || []);
@@ -248,8 +229,11 @@ export default function Home() {
       thread_id: activeThread.id, user_id: session.user.id, content: msgContent
     }).select().single();
 
-    if (!error && data) {
-      setMessages(prev => [...prev, data]);
+    if (error) {
+      setNewMessage(msgContent);
+      alert("No se pudo enviar: " + error.message);
+    } else if (data) {
+      setMessages(prev => prev.some(m => m.id === data.id) ? prev : [...prev, data]);
       setTimeout(scrollToBottom, 100);
     }
   };
@@ -264,6 +248,7 @@ export default function Home() {
         ? await supabase.auth.signUp({ email, password })
         : await supabase.auth.signInWithPassword({ email, password });
     if (result.error) setErrorMsg(result.error.message);
+    else if (isSignUp && !result.data.session) setErrorMsg('Cuenta creada. Revisa tu correo para confirmarla.');
     setLoading(false);
   };
 
@@ -347,7 +332,7 @@ export default function Home() {
                         const isDone = task.status === 'done';
                         const isProgressive = task.type === 'progressive';
                         const taskChecks = checks.filter(c => c.task_id === task.id);
-                        const hasCheckedToday = taskChecks.some(c => c.check_date === today);
+                        const hasCheckedToday = taskChecks.some(c => c.check_date === getToday());
                         const totalChecks = taskChecks.length;
 
                         return (
